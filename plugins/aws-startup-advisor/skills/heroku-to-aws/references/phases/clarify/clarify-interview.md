@@ -397,6 +397,25 @@ Re-prompt Q9b until valid input is provided.
 
 ---
 
+#### CQ1–CQ4 — Compliance depth (regulated estates only)
+
+> _Fires only when `global.compliance` contains a deep-posture regime — one or more of `soc2`, `pci`, `hipaa`, `fedramp` (a `fedramp` value arrives through Q2 option 5). `none`, `unknown`, or a list that is only `gdpr`/`ccpa` does not fire these — the same gate `terraform/compliance.tf` and the Estimate compliance posture use. When it does not fire, write none of the four `global` fields below and list `CQ1`–`CQ4` in `metadata.questions_skipped_not_applicable`._
+
+When a deep-posture regime is present, ask these as a short follow-up to Q2 so the regulated-industry posture `terraform/compliance.tf` provisions is driven by stated answers, not guessed. A skipped or "not sure" answer takes the regime default from `references/vendored/compliance/compliance-core.md` Part 2 (strongest across multiple regimes) with `sources.<CQ>: "default"`; an answered one is `"user"`. List each in `questions_asked` or `questions_defaulted`.
+
+| Q | Prompt | Writes | Part 2 default |
+| --- | --- | --- | --- |
+| CQ1 | Which sensitive data does this workload store or process? (pii / phi / cardholder / other; multiple allowed) | `global.data_classification` (array) | regime default (e.g. `["cardholder"]` for `pci`, `["phi"]` for `hipaa`) |
+| CQ2 | How must encryption keys be managed? (aws_managed / cmk / hsm) | `global.key_management` (string) | `cmk`, or `hsm` for `fedramp` |
+| CQ3 | How many years must security and audit logs be retained? | `global.audit_log_retention_years` (integer) | 1 / 3 / 6 years by regime |
+| CQ4 | May data-plane traffic use public endpoints? (public_ok / private_preferred / no_public) | `global.network_isolation` (string) | `private_preferred`, or `no_public` for `pci` / `hipaa` / `fedramp` |
+
+**CQ5 (optional)** — an existing auditor/attestation or a target audit date → `global.compliance_attestation` (string or null); `sources.CQ5` is `"user"` when given, otherwise omit the field. Shapes the report compliance hand-off only; never blocks.
+
+These answers plus the regime drive the per-regime control matrix in compliance-core Part 3 (what `compliance.tf` emits) and the compliance posture components the Estimate adds to `projected_costs.breakdown`.
+
+---
+
 #### Q3 — Availability Posture
 
 > What availability level does your production workload need?

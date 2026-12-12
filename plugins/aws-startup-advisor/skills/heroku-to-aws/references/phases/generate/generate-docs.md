@@ -221,6 +221,17 @@ delete the block between `########## Compliance-Conditional ##########` and
 AWS account already has a CloudTrail trail, a Config recorder, or Security Hub
 enabled, review the collision-warning comments in `baseline.tf` before apply.
 
+For a regulated-industry estate (compliance `soc2`, `pci`, `hipaa`, or
+`fedramp`), the `terraform/` directory also includes `compliance.tf` — the
+deeper posture above the baseline (a Config conformance pack, Macie, Inspector,
+GuardDuty protection plans, Backup Vault Lock, VPC interface endpoints, and the
+Security Hub CIS standard). Its high-cost controls (CloudHSM, Network Firewall,
+Shield Advanced) ship commented out; uncomment one only after confirming its
+cost. The whole file is deletable before `apply` as a costed opt-out — the
+migration report's **Compliance posture** section lists each control's monthly
+cost, and any `global.compliance_attestation` you recorded is carried into that
+hand-off.
+
 {{IF has_beanstalk_web}}
 
 Each Elastic Beanstalk web configuration is not ready to plan until you provide
@@ -863,6 +874,7 @@ This directory contains all artifacts needed to migrate your Heroku application(
 | `terraform/` | Terraform configurations for all AWS infrastructure |
 | `terraform/main.tf` | Provider configuration and module declarations |
 | `terraform/baseline.tf` | Account-wide security baseline (contacts, CloudTrail, GuardDuty, budget alerts; Config + Security Hub when compliance declared). Opt-out steps in MIGRATION_GUIDE.md Phase 1 |
+| `terraform/compliance.tf` | Deeper regulated-industry posture above the baseline (Config conformance pack, Macie, Inspector, GuardDuty protection plans, Backup Vault Lock, VPC interface endpoints, Security Hub CIS); only for a soc2/pci/hipaa/fedramp regime, high-cost controls commented out, deletable before apply as a costed opt-out |
 | `terraform/variables.tf` | Input variables (region, VPC, naming, baseline contact emails) |
 | `terraform/outputs.tf` | Output values (endpoints, ARNs, DNS names) |
 {{IF has_beanstalk}}
