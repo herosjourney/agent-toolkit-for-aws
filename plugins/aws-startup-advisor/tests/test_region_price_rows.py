@@ -744,7 +744,7 @@ def test_gcp_runs_the_offer_in_its_own_step_0_and_prices_from_the_runs_file() ->
     orchestrator = _text("gcp-to-aws/references/phases/estimate/estimate.md")
     step = orchestrator[orchestrator.index("### Step 0c: Region rates"):orchestrator.index("### Pricing Hierarchy")]
     assert "is a commercial AWS Region, us-east-1 included, and an infrastructure estimate will run (outer Estimate; an inner workshop reprice makes no offer), load `references/vendored/pricing/region-rates.md` and follow it before any sub-estimate file" in step
-    infra = _text("gcp-to-aws/references/phases/estimate/estimate-infra.md")
+    infra = _text("gcp-to-aws/references/phases/estimate/estimate-infra-region-rates.md")
     rule = infra[infra.index("**Target-Region pricing.**"):].split("\n", 1)[0]
     assert "`$MIGRATION_DIR/region-rates.json` has `status` `measured` for that Region" in rule and "pricing-regions.md" in rule
     mapping = _text("gcp-to-aws/references/shared/pricing-regions.md")
@@ -930,7 +930,7 @@ def _skill_text(*parts: str) -> str:
 
 def test_gcp_to_aws_prices_a_measured_us_east_1_file_and_records_the_check() -> None:
     """gcp-to-aws prices through its own files, so its rule is pinned here: price_changes rows take the live rate and are recorded."""
-    estimate = _skill_text("gcp-to-aws", "references", "phases", "estimate", "estimate-infra.md")
+    estimate = _skill_text("gcp-to-aws", "references", "phases", "estimate", "estimate-infra-region-rates.md")
     rule = estimate[estimate.index("**Target-Region pricing.**"):].split("\n", 1)[0]
     for needed in ("When the target is us-east-1 and", "has `status` `measured` for it", "a row under `price_changes` is priced at its live rate",
                    "`pricing_source.live_check = { checked_rows, measured_rows, measured_on, price_changes }` (not `region_factor`"):
