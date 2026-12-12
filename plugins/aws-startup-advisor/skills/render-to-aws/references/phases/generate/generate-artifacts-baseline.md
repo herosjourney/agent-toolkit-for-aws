@@ -6,10 +6,11 @@ _contributes:
   - terraform/monitoring.tf
   - terraform/kms.tf
   - terraform/backup.tf
+  - terraform/compliance.tf
 ---
 # Generate account baseline and operational resources
 
-Emit `baseline.tf` always. Emit `monitoring.tf`, `kms.tf` and `backup.tf` only when their gate below fires, so a stack without those resources does not grow. These files are not design mappings: they add no row to `generation-warnings.json`, change no `accounting` count, and need no new warning code. They are exempt from per-mapping classification.
+Emit `baseline.tf` always. Emit `monitoring.tf`, `kms.tf`, `backup.tf` and `compliance.tf` only when their gate below fires, so a stack without those resources does not grow. These files are not design mappings: they add no row to `generation-warnings.json`, change no `accounting` count, and need no new warning code. They are exempt from per-mapping classification.
 
 Constraints for every file here: no source secret values, no unexpanded placeholder tokens, no `Action = "*"` or `Resource = "*"` in IAM policy documents, deterministic names built from `local.name_prefix`, and only `Component` tags (the provider `default_tags` in `main.tf` supply the rest). Use only resources available in the pinned AWS provider.
 
@@ -68,5 +69,23 @@ Verify only. Generated RDS blocks keep `backup_retention_period` at 7 or higher 
 Emit only when an `Amazon EFS` mapping exists. Emit `aws_backup_vault` (the customer-managed key when `kms.tf` is emitted), `aws_backup_plan` with a daily rule, an `aws_iam_role` trusted by `backup.amazonaws.com` with `AWSBackupServiceRolePolicyForBackup` attached through a partition-aware ARN, and `aws_backup_selection` of the EFS file system ARN. Do not also emit `aws_efs_backup_policy`.
 
 `delete_after` is the resolved integer written as a literal: 35 when no framework is declared, otherwise `max(35, min(cloudtrail_retention_days, 365))`. Never reference `local.cloudtrail_retention_days`. Account Baseline opt-out removes that local, and a reference would fail validation.
+
+## compliance.tf (gated)
+
+Emit only when `global.compliance` contains `soc2`, `pci`, `hipaa` or `fedramp` — the same regime gate as the `baseline.tf` Compliance-Conditional block; `gdpr` and `ccpa` alone do not emit it. This file is the deeper regulated-industry posture above the account baseline, and the Estimate phase prices exactly what it provisions (`estimate-infra.md` § Compliance posture). Build it per Part 4 of `references/vendored/compliance/compliance-core.md` — that file is the HCL method; do not restate it here. Emit these **triggered, uncommented** controls, each a `compliance_posture` cost the estimate carries:
+
+- **Config conformance pack** (`aws_config_conformance_pack`) built on the baseline configuration recorder (§ baseline.tf item 6; same gate), with the regime's managed-rule pack.
+- **Amazon Macie** (`aws_macie2_account` plus a classification job) over the regulated data stores.
+- **Amazon Inspector** (`aws_inspector2_enabler` for EC2, ECR and Lambda).
+- **GuardDuty protection plans** (`aws_guardduty_detector_feature` on the baseline detector — S3, Malware and RDS protection as the regime requires); never a second `aws_guardduty_detector`.
+- **Backup Vault Lock** — an immutable vault (`aws_backup_vault` with `aws_backup_vault_lock_configuration` in compliance mode), a plan, and a selection of the regulated data stores. This WORM vault is distinct from the EFS operational vault `backup.tf` emits.
+- **VPC interface endpoints** (`aws_vpc_endpoint`, interface type) for the AWS services the private workloads call, only when `global.network_isolation` is `private_preferred` or `no_public`.
+- **Security Hub CIS standard** (`aws_securityhub_standards_subscription`) in addition to the FSBP and PCI standards the baseline subscribes, riding on the baseline `aws_securityhub_account`.
+
+Two regime requirements are emitted elsewhere and never duplicated here: the customer-managed stack key is `aws_kms_key.stack` from `kms.tf` (the regime fires that file's gate), and the WAF web ACL with its three managed rule groups is the one the network-and-delivery fragment attaches to each associable ALB. `compliance.tf` declares no KMS key and no WAF ACL.
+
+Emit the **high-cost opt-in** controls commented-out, each with a one-line note of its indicative monthly cost so enabling it is a deliberate, costed choice: CloudHSM (`aws_cloudhsm_v2_cluster`), Network Firewall (`aws_networkfirewall_firewall`) and Shield Advanced (`aws_shield_protection`). The estimate does not price them; keeping them commented or deleting them changes no estimate figure.
+
+`compliance.tf` is workload-independent account and posture configuration; it references the baseline recorder and detector and the VPC by address, so deleting the whole file before `terraform apply` leaves a stack that still passes `terraform validate`.
 
 A stack with no EFS, no RDS, no alarms to create and compliance `none` emits `baseline.tf` only.
