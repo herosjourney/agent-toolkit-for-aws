@@ -21,7 +21,7 @@ design, estimate, Terraform, report, and runbook reflect what the regime actuall
 requires. It is deliberately **not** a Well-Architected lens: lenses produce
 prose; this produces resources and line items.
 
-**Relationship to the security baseline.** `generate-artifacts-infra.md` Step 1.5
+**Relationship to the security baseline.** The skill's infra generation
 already emits a compliance-conditional `baseline.tf` section (Config + Security
 Hub + CloudTrail retention) when `compliance` contains `soc2/pci/hipaa/fedramp`.
 This file **extends** that mechanism into a sibling `compliance.tf`; it does not
@@ -118,7 +118,7 @@ buckets, and AWS Backup Vault Lock / logically air-gapped vault when ≥ 3 years
 ```
 
 Drives: VPC interface endpoints (S3/ECR/Secrets Manager/KMS/CloudWatch and, for AI,
-Bedrock), the no-public-subnet posture already in `security.md`, and AWS Network
+Bedrock), the no-public-subnet posture already in the security baseline, and AWS Network
 Firewall for segmentation (answer 3 on `pci`/`fedramp`).
 
 ### CQ5 — Attestation context (informational, optional)
@@ -132,7 +132,7 @@ Firewall for segmentation (answer 3 on `pci`/`fedramp`).
 
 **Write to `preferences.json`** under `design_constraints`, one wrapper object per
 answer (`value`/`chosen_by`/`prompt`/`design_consequence`), per the consuming
-skill's `schema-preferences.md`. Keys: `data_classification`, `key_management`,
+skill's preferences schema. Keys: `data_classification`, `key_management`,
 `audit_log_retention_years`, `network_isolation`, `compliance_attestation`.
 
 ---
@@ -161,7 +161,7 @@ remain owned by `clarify-compliance.md` + Q1 — do not re-decide Region here.
 ## Part 3 — Service matrix (the core)
 
 Each capability lists its **trigger**, the **AWS service + Terraform resource**, the
-**pricing dimension** (priced from the consuming skill's `pricing-cache.md` — see
+**pricing dimension** (priced from the consuming skill's pricing cache — see
 Part 5), and the **report/runbook note**. Emit a capability only when its trigger
 holds. Everything here is additive to `baseline.tf`.
 
@@ -172,13 +172,13 @@ holds. Everything here is additive to `baseline.tf`.
 | 3 | **Macie (sensitive data discovery)** | `data_classification` ∋ pii/phi/cardholder | `aws_macie2_account` + `aws_macie2_classification_job` on data buckets | bucket monitoring + GB inspected — usage-driven, see cache |
 | 4 | **Inspector (vuln management)** | `pci` or `fedramp`, or any regime with EC2/ECR/Lambda present | `aws_inspector2_enabler` for `["EC2","ECR","LAMBDA"]` present in the design | per-resource, usage-driven — see cache |
 | 5 | **GuardDuty protection plans** | any regime | `aws_guardduty_detector_feature` by workload: `S3_DATA_EVENTS` (S3), `RDS_LOGIN_EVENTS` (RDS/Aurora), `EKS_AUDIT_LOGS`+`RUNTIME_MONITORING` (EKS), `LAMBDA_NETWORK_LOGS` (Lambda). Extended Threat Detection is on by default, **no extra cost** | per-plan usage (per 1M events / per vCPU-hr / per GB) — see cache |
-| 6 | **KMS customer-managed keys** | `key_management` = `cmk` | `aws_kms_key` (+ alias, rotation, least-privilege policy); set `kms_key_id` on RDS/EBS/S3/Secrets Manager. See `security.md` § Key migration rules | $1.00/key-mo + $0.03/10k req — in cache |
+| 6 | **KMS customer-managed keys** | `key_management` = `cmk` | `aws_kms_key` (+ alias, rotation, least-privilege policy); set `kms_key_id` on RDS/EBS/S3/Secrets Manager. See the skill's key-migration design rubric | $1.00/key-mo + $0.03/10k req — in cache |
 | 7 | **CloudHSM / external key store** | `key_management` = `hsm` | `aws_cloudhsm_v2_cluster` + KMS custom key store — **flag cost prominently** | ~$1.60/HSM-hr (~$1,150/mo/HSM, ≥2 for HA) — see cache |
 | 8 | **Immutable backup** | `audit_log_retention_years` ≥ 3, or `hipaa`/`fedramp` | `aws_backup_vault` + `aws_backup_vault_lock_configuration` (compliance mode); **logically air-gapped vault** (`aws_backup_logically_air_gapped_vault`) for ransomware isolation | AWS Backup storage/GB-mo + restore — see cache |
 | 9 | **Log immutability** | `audit_log_retention_years` ≥ 1 and `pci`/`hipaa`/`fedramp` | S3 Object Lock (compliance mode) on the CloudTrail/Config log buckets `baseline.tf` emits | negligible (S3 storage only) |
 | 10 | **VPC endpoints / PrivateLink** | `network_isolation` ∈ {`private_preferred`,`no_public`} | `aws_vpc_endpoint` (interface) for Secrets Manager, KMS, ECR, CloudWatch Logs, STS (+ gateway endpoints S3/DynamoDB, free); Bedrock endpoints via `ai/ai-security-core.md` | $0.01/AZ-hr + $0.01/GB per interface endpoint — in cache |
 | 11 | **Network Firewall (segmentation)** | `network_isolation` = `no_public` **and** (`pci` or `fedramp`) | `aws_networkfirewall_firewall` + policy — **flag cost prominently; often optional for small estates** | $0.395/endpoint-hr (~$284/mo/AZ) + $0.065/GB — see cache |
-| 12 | **WAF managed rule groups** | internet-facing ALB/CloudFront **and** (`pci`/`fedramp`) | `aws_wafv2_web_acl` with AWS managed rule groups (Common, KnownBadInputs, SQLi) — WAF base already priced in `estimate-infra.md` | +$1.00/rule-group-mo + WCU — see cache |
+| 12 | **WAF managed rule groups** | internet-facing ALB/CloudFront **and** (`pci`/`fedramp`) | `aws_wafv2_web_acl` with AWS managed rule groups (Common, KnownBadInputs, SQLi) — WAF base already priced in the skill's Estimate phase | +$1.00/rule-group-mo + WCU — see cache |
 | 13 | **Shield Advanced (DDoS)** | explicit user request or `fedramp` with internet-facing resources | `aws_shield_protection` — **flag cost prominently; rarely needed at startup scale** | $3,000/mo per org + data transfer — see cache |
 
 **Dropped on purpose:** **AWS Audit Manager** is **closed to new customers** (verified
@@ -195,7 +195,7 @@ Practices** standard. Cross-reference it; do not duplicate its rows here.
 
 ## Part 4 — Terraform emission
 
-The consuming skill's `generate-artifacts-infra.md` emits a **`compliance.tf`**
+The consuming skill's Generate phase emits a **`compliance.tf`**
 (sibling to `baseline.tf`), wrapped in
 `########## Compliance Posture ##########` / `########## End Compliance Posture ##########`
 dividers, only when Part 1's firing rule holds. Rules:
@@ -222,7 +222,7 @@ dividers, only when Part 1's firing rule holds. Rules:
 ## Part 5 — Estimate (cost it out — no surprises)
 
 The consuming skill's Estimate phase prices every **triggered, uncommented**
-capability from its `pricing-cache.md` (Part 3's pricing column names the rows) and
+capability from its pricing cache (Part 3's pricing column names the rows) and
 adds a **"Compliance & security posture"** cost group to `estimation-*.json`, shown
 as its own line in the report so a founder sees exactly what the regime adds. Rules:
 
@@ -291,12 +291,12 @@ report (and decision report) that states, per selected regime:
 
 1. **Firing** — call Part 1 from the Clarify assembler when Q2 has a real regime;
    write the four CQ answers to `preferences.json` per the skill's
-   `schema-preferences.md`.
+   preferences schema.
 2. **Design** — carry the CQ answers into the design artifact so Generate can read
    them (no new mapping logic; this is posture, not resource mapping).
 3. **Generate** — emit `compliance.tf` per Part 4 from the skill's
-   `generate-artifacts-infra.md`, and the report/runbook content per Part 6.
-4. **Estimate** — price Part 3 from the skill's `pricing-cache.md` and add the
+   infra-generation step, and the report/runbook content per Part 6.
+4. **Estimate** — price Part 3 from the skill's pricing cache and add the
    posture cost group per Part 5. The skill's cache must carry the rows Part 3 names
    (Config conformance pack, Macie, Inspector, GuardDuty plans, CloudHSM, Backup,
    VPC endpoint, Network Firewall, Shield); copy them from the reference cache block
